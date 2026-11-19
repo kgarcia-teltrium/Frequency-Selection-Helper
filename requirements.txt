@@ -1,0 +1,15 @@
+# Install the Packages in the Terminal
+# Open PowerShell or your terminal in the project directory with your virtual environment (.venv) activated, then run:
+# pip install -r requirements.txt
+
+et_xmlfile==2.0.0
+
+numpy==2.5.5
+
+openpyxl==3.1.5
+
+pandas==3.1.1
+
+python-dateutil==4.0.0
+
+tzdata==2026.6
