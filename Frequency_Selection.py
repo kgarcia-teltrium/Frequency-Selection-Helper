@@ -5,17 +5,18 @@ import pandas as pd
 # FILE PATHS
 # ==========================================================
 
-CSV_FILE = "HALTV (Pegasus)_Frequency_Selection_7192_7234.952_Uplink_0.csv"
+CSV_FILE = "LID_Frequency_Selection_2025_2032.7_Uplink_1.csv"
 IGNORE_FILE = "IgnoreList_2.0.xlsx"
 
 MISSION_COLUMN = "Mission Spacecrafts"
+FILTERED_MISSION_COLUMN = "Filtered Mission Spacecrafts"
 OVERLAP_COLUMN = "Number of Overlapping Missions"
 
 # ==========================================================
 # CREATE UNIQUE OUTPUT FILE
 # ==========================================================
 
-base_name = "HALTV (Pegasus)_Frequency_Selection_7192_7234.952_Uplink_0"
+base_name = "Uplink_Filtered_Ignore_Missions_LID_Frequency_Selection_2025_2032.7_1"
 
 OUTPUT_FILE = f"{base_name}.xlsx"
 
@@ -30,7 +31,7 @@ while os.path.exists(OUTPUT_FILE):
 # ==========================================================
 
 def normalize(name):
-    return (
+    cleaned = (
         str(name)
         .upper()
         .replace("(", "")
@@ -39,8 +40,8 @@ def normalize(name):
         .replace("]", "")
         .replace("-", " ")
         .replace("_", " ")
-        .strip()
     )
+    return " ".join(cleaned.split())
 
 # ==========================================================
 # LOAD IGNORE LIST
@@ -69,25 +70,17 @@ for i, sheet in enumerate(available_analysis_sheets, start=1):
     print(f"{i}. {sheet}")
 
 while True:
-
     try:
-
         choice = int(
             input("\nSelect analysis sheet (1 or 2): ")
         )
 
         if 1 <= choice <= len(available_analysis_sheets):
-
-            selected_sheet = (
-                available_analysis_sheets[choice - 1]
-            )
-
+            selected_sheet = available_analysis_sheets[choice - 1]
             break
 
         print("Invalid selection.")
-
     except ValueError:
-
         print("Please enter a valid number.")
 
 print(f"\nUsing sheet: {selected_sheet}")
@@ -105,7 +98,6 @@ mission_col = None
 action_col = None
 
 for col in df_sheet.columns:
-
     col_lower = str(col).strip().lower()
 
     if "mission" in col_lower and "name" in col_lower:
@@ -132,14 +124,9 @@ ignored_rows = df_sheet[
 ]
 
 for mission in ignored_rows[mission_col].dropna():
+    ignore_missions.add(normalize(mission))
 
-    ignore_missions.add(
-        normalize(mission)
-    )
-
-print(
-    f"Loaded {len(ignore_missions)} ignored missions"
-)
+print(f"Loaded {len(ignore_missions)} ignored missions")
 
 # ==========================================================
 # LOAD CSV
@@ -150,7 +137,6 @@ print("Loading Frequency Selection CSV...")
 df = pd.read_csv(CSV_FILE)
 
 if MISSION_COLUMN not in df.columns:
-
     raise ValueError(
         f"Column '{MISSION_COLUMN}' not found.\n"
         f"Available columns:\n{list(df.columns)}"
@@ -165,10 +151,8 @@ rows_to_keep = []
 mission_entries_removed = 0
 
 for _, row in df.iterrows():
-
-    original_missions = str(
-        row[MISSION_COLUMN]
-    )
+    raw_val = row[MISSION_COLUMN]
+    original_missions = str(raw_val) if pd.notna(raw_val) else ""
 
     missions = [
         mission.strip()
@@ -180,53 +164,32 @@ for _, row in df.iterrows():
     removed_missions = []
 
     for mission in missions:
-
         if normalize(mission) in ignore_missions:
-
             removed_missions.append(mission)
             mission_entries_removed += 1
-
         else:
-
             remaining_missions.append(mission)
 
     # ======================================================
-    # KEEP EVERY ROW
+    # KEEP EVERY ROW & POPULATE FILTERED COLUMN
     # ======================================================
 
-    row[MISSION_COLUMN] = ", ".join(
-        remaining_missions
-    )
+    row[FILTERED_MISSION_COLUMN] = ", ".join(remaining_missions)
 
     # ======================================================
     # AUDIT COLUMNS
     # ======================================================
 
-    row["Original Mission Spacecrafts"] = (
-        original_missions
-    )
-
-    row["Removed Missions"] = (
-        ", ".join(removed_missions)
-    )
-
-    row["Number of Removed Missions"] = (
-        len(removed_missions)
-    )
-
-    row["Analysis Sheet Used"] = (
-        selected_sheet
-    )
+    row["Removed Missions"] = ", ".join(removed_missions)
+    row["Number of Removed Missions"] = len(removed_missions)
+    row["Analysis Sheet Used"] = selected_sheet
 
     # ======================================================
     # UPDATE OVERLAP COUNT
     # ======================================================
 
     if OVERLAP_COLUMN in row.index:
-
-        row[OVERLAP_COLUMN] = (
-            len(remaining_missions)
-        )
+        row[OVERLAP_COLUMN] = len(remaining_missions)
 
     rows_to_keep.append(row)
 
@@ -240,30 +203,18 @@ cols = clean_df.columns.tolist()
 
 mission_idx = cols.index(MISSION_COLUMN)
 
-cols.remove("Original Mission Spacecrafts")
-cols.remove("Removed Missions")
-cols.remove("Number of Removed Missions")
-cols.remove("Analysis Sheet Used")
+new_cols = [
+    FILTERED_MISSION_COLUMN,
+    "Removed Missions",
+    "Number of Removed Missions",
+    "Analysis Sheet Used",
+]
 
-cols.insert(
-    mission_idx + 1,
-    "Original Mission Spacecrafts"
-)
+for c in new_cols:
+    cols.remove(c)
 
-cols.insert(
-    mission_idx + 2,
-    "Removed Missions"
-)
-
-cols.insert(
-    mission_idx + 3,
-    "Number of Removed Missions"
-)
-
-cols.insert(
-    mission_idx + 4,
-    "Analysis Sheet Used"
-)
+for offset, c in enumerate(new_cols, start=1):
+    cols.insert(mission_idx + offset, c)
 
 clean_df = clean_df[cols]
 
@@ -277,7 +228,6 @@ with pd.ExcelWriter(
     OUTPUT_FILE,
     engine="openpyxl"
 ) as writer:
-
     clean_df.to_excel(
         writer,
         sheet_name="Filtered",
